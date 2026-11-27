@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "The-Altered-One", "Email": "contact@altered-one.com" }],
+        "Category": "Online Services",
+        "Description": "Showcase your GitHub stats in a customizable dashboard",
+        "Icon": "applications-development-web",
+        "Id": "com.github.the-altered-one.kosmeticgithub",
+        "License": "LGPL-3.0+",
+        "Name": "GitHub Stats",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
