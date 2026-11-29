@@ -3,9 +3,12 @@
 <div>
 <img src="./assets/Kosmetic_Logo.svg" height="100" align="left"/>
 
-**Kosmetic Github** is a customizable KDE Plasma 6 widget, that allows you to showcase your Github stats.<br>It automatically adapts to your color theme however you can always change the configuration.
+**Kosmetic Github** is a customizable KDE Plasma 6 widget, that allows you to showcase your Github stats in a modern and clean look.
+<br>
+It automatically adapts to your color theme however you can always change settings in the configuration file.
 <div>
-
+<br clear="left">
+  
 ## Examples
 <table>
   <tr>
