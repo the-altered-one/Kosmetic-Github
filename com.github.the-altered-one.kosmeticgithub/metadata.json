@@ -3,11 +3,11 @@
     "KPlugin": {
         "Authors": [{ "Name": "The-Altered-One", "Email": "contact@altered-one.com" }],
         "Category": "Online Services",
-        "Description": "Showcase your GitHub stats in a customizable dashboard",
+        "Description": "Customizable dashboard for your Github stats",
         "Icon": "applications-development-web",
         "Id": "com.github.the-altered-one.kosmeticgithub",
-        "License": "LGPL-3.0+",
-        "Name": "GitHub Stats",
+        "License": "GPL-3.0+",
+        "Name": "Kosmetic Github",
         "Version": "1.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0"

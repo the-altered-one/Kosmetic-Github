@@ -14,8 +14,16 @@ PlasmoidItem {
     property string errorText: ""
     property var stats: null
 
-    readonly property string username: Plasmoid.configuration.username
-    readonly property string token: Plasmoid.configuration.token
+    readonly property string token: Plasmoid.configuration.token || ""
+    readonly property color textCol: (Plasmoid.configuration.colorText || "") !== ""
+        ? Plasmoid.configuration.colorText : Kirigami.Theme.textColor
+    readonly property color iconCol: (Plasmoid.configuration.colorIcons || "") !== ""
+        ? Plasmoid.configuration.colorIcons : Kirigami.Theme.textColor
+    readonly property color graphActiveCol: (Plasmoid.configuration.colorGraphActive || "") !== ""
+        ? Plasmoid.configuration.colorGraphActive : Kirigami.Theme.highlightColor
+    readonly property color graphEmptyCol: (Plasmoid.configuration.colorGraphEmpty || "") !== ""
+        ? Plasmoid.configuration.colorGraphEmpty
+        : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
 
     Plasmoid.icon: "applications-development-web"
     toolTipMainText: stats ? (stats.name || stats.login) : i18n("Kosmetic Github")
@@ -24,9 +32,6 @@ PlasmoidItem {
            stats.contributionsCollection.contributionCalendar.totalContributions,
            stats.repositories.totalCount)
     : errorText
-
-    anchors.fill: parent
-    anchors.margins: Kirigami.Units.gridUnit * 1.2
 
     readonly property string viewerQuery: "
         query {
@@ -45,6 +50,26 @@ PlasmoidItem {
             }
         }
     }"
+
+    readonly property int todayCount: {
+        if (!stats) return -1
+            const weeks = stats.contributionsCollection.contributionCalendar.weeks
+            if (weeks.length === 0) return -1
+                const days = weeks[weeks.length - 1].contributionDays
+                return days.length ? days[days.length - 1].contributionCount : -1
+    }
+
+    readonly property int streak: {
+        if (!stats) return 0
+            const counts = []
+            for (const w of stats.contributionsCollection.contributionCalendar.weeks)
+                for (const d of w.contributionDays) counts.push(d.contributionCount)
+                    let i = counts.length - 1
+                    if (i >= 0 && counts[i] === 0) i--      // today not contributed yet: don't break the streak
+                        let n = 0
+                        while (i >= 0 && counts[i] > 0) { n++; i-- }
+                        return n
+    }
 
     function refresh() {
         if (!token) {
@@ -90,7 +115,6 @@ PlasmoidItem {
     }
     Connections {
         target: Plasmoid.configuration
-        function onUsernameChanged() { root.refresh() }
         function onTokenChanged() { root.refresh() }
     }
 
@@ -104,308 +128,394 @@ PlasmoidItem {
 
     // Panel design
     compactRepresentation: MouseArea {
+        id: compact
         Layout.minimumWidth: Kirigami.Units.iconSizes.small
+        Layout.minimumHeight: Kirigami.Units.iconSizes.small
+        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium * 1.4
+        Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium * 1.4
+        implicitWidth: Layout.preferredWidth
+        implicitHeight: Layout.preferredHeight
+        hoverEnabled: true
         onClicked: root.expanded = !root.expanded
-        RowLayout {
+
+        readonly property int style: Plasmoid.configuration.panelIconStyle || 0
+        readonly property real size: Math.min(width, height)
+        readonly property real ring: 1
+
+        // Panel icon style: Dot
+        Rectangle {
+            visible: compact.style === 0 || compact.style === 1
+            anchors.centerIn: parent
+            width: compact.size - 2
+            height: width
+            radius: width / 2
+            color: compact.style === 0 && root.todayCount > 0 ? root.iconCol : "transparent"
+            border.width: compact.ring
+            border.color: root.iconCol
+        }
+
+        // Panel icon style: Number + Dot
+        Text {
+            visible: compact.style === 1
+            anchors.centerIn: parent
+            width: compact.size * 0.62
+            height: width
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: root.streak
+            color: root.textCol
+            font.bold: true
+            font.pixelSize: compact.size * 0.5
+            fontSizeMode: Text.Fit
+            minimumPixelSize: 6
+        }
+
+        // Panel icon style: Streak number
+        Text {
+            visible: compact.style === 2
             anchors.fill: parent
-            spacing: Kirigami.Units.smallSpacing
-            Kirigami.Icon {
-                source: Plasmoid.icon
-                Layout.fillHeight: true
-                Layout.preferredWidth: height
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: root.todayCount >= 0 ? root.todayCount : "–"
+            color: root.textCol
+            font.bold: true
+            font.pixelSize: compact.size * 0.7
+            fontSizeMode: Text.Fit
+            minimumPixelSize: 6
+        }
+
+        // Panel icon style: Profile picture
+        Item {
+            visible: compact.style === 3
+            anchors.centerIn: parent
+            width: compact.size - 2
+            height: width
+            KirigamiComponents.Avatar {
+                anchors.fill: parent
+                anchors.margins: compact.ring + 2
+                source: root.stats ? root.stats.avatarUrl : ""
+                name: root.stats ? root.stats.login : ""
             }
-            PlasmaComponents.Label {
-                visible: root.stats !== null && Plasmoid.formFactor === PlasmaCore.Types.Horizontal
-                text: root.stats ? root.stats.contributionsCollection.contributionCalendar.totalContributions : ""
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: "transparent"
+                border.width: compact.ring
+                border.color: root.iconCol
             }
         }
     }
 
     // Desktop design
-    fullRepresentation: ColumnLayout {
-        id: full
+    fullRepresentation: Item {
+        id: popup
+        readonly property real contentHeight: full.implicitHeight + Kirigami.Units.gridUnit * 2.4
+
         Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 22
-        spacing: Kirigami.Units.gridUnit * 0.8
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 22
+        Layout.minimumHeight: contentHeight
+        Layout.preferredHeight: contentHeight
+        Layout.maximumHeight: contentHeight
 
-        // Profile topbar + Refresh button
-        RowLayout {
-            Layout.fillWidth: true
-            visible: root.stats !== null
-            spacing: Kirigami.Units.largeSpacing
-            KirigamiComponents.Avatar {
-                source: root.stats ? root.stats.avatarUrl : ""
-                implicitWidth: Kirigami.Units.gridUnit * 2.2
-                implicitHeight: Kirigami.Units.gridUnit * 2.2
-            }
-            ColumnLayout {
-                spacing: 0
-                Kirigami.Heading {
-                    level: 3
-                    text: root.stats ? (root.stats.name || root.stats.login) : ""
-                }
-                PlasmaComponents.Label {
-                    text: root.stats ? "@" + root.stats.login : ""
-                    opacity: 0.5
-                }
-            }
-            Item { Layout.fillWidth: true }
-            PlasmaComponents.ToolButton {
-                icon.name: "view-refresh"
-                enabled: !root.loading
-                onClicked: root.refresh()
-                PlasmaComponents.ToolTip { text: i18n("Refresh") }
-            }
-        }
-
-        // Horizontal separator
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 1
-            visible: root.stats !== null
-            color: "#cccccc"
-            opacity: 0.1
-        }
-
-        // Detailed stats
         ColumnLayout {
-            Layout.fillWidth: true
-            visible: root.stats !== null
-            spacing: Kirigami.Units.largeSpacing
-            Repeater {
-                model: {
-                    if (!root.stats) return []
-                        const c = root.stats.contributionsCollection
-                        const defs = {
-                            commits: { icon: "vcs-commit", label: i18n("Commits (this year)"), value: c.totalCommitContributions },
-                            repos: { icon: "folder", label: i18n("Repositories"), value: root.stats.repositories.totalCount },
-                            prs: { icon: "vcs-merge", label: i18n("Pull Requests"), value: c.totalPullRequestContributions },
-                            issues: { icon: "tools-report-bug", label: i18n("Issues"), value: c.totalIssueContributions },
-                            reviews: { icon: "view-preview", label: i18n("Reviews"), value: c.totalPullRequestReviewContributions }
-                        }
-                        const out = []
-                        const seen = {}
-                        const rowsCfg = Plasmoid.configuration.rows || "commits:1,repos:1,prs:1,issues:1,reviews:1"
-                        for (const part of rowsCfg.split(",")) {
-                            const [id, on] = part.split(":")
-                            if (defs[id] && !seen[id]) {
-                                seen[id] = true
-                                if (on !== "0") out.push(defs[id])
-                            }
-                        }
-                        for (const id in defs) if (!seen[id]) out.push(defs[id])
-                            return out
-                }
-                delegate: RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.largeSpacing
-                    Kirigami.Icon {
-                        source: modelData.icon
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                        Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                    }
-                    PlasmaComponents.Label {
-                        text: modelData.label
-                        Layout.fillWidth: true
-                    }
-                    PlasmaComponents.Label {
-                        text: modelData.value
-                        font.bold: true
-                    }
-                }
-            }
-        }
+            id: full
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.gridUnit * 0.6
+            spacing: Kirigami.Units.gridUnit * 0.8
 
-        // Horizontal separator
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 1
-            visible: root.stats !== null
-            color: "#cccccc"
-            opacity: 0.1
-        }
-
-        // Graph's header
-        RowLayout {
-            Layout.fillWidth: true
-            visible: root.stats !== null && Plasmoid.configuration.showGraph
-            spacing: Kirigami.Units.largeSpacing
-
-            Kirigami.Icon {
-                source: "view-calendar"
-                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-            }
-            Kirigami.Heading {
-                level: 5
-                text: i18n("Contributions")
+            // Profile topbar + Refresh button
+            RowLayout {
                 Layout.fillWidth: true
-            }
-        }
-
-        // Github contributions graph (within a year)
-        Flickable {
-            id: graphFlick
-            Layout.fillWidth: true
-            Layout.preferredHeight: graph.height + Kirigami.Units.largeSpacing
-            Layout.topMargin: -Kirigami.Units.smallSpacing
-            visible: root.stats !== null && Plasmoid.configuration.showGraph
-            contentWidth: graph.width
-            contentHeight: graph.height
-            flickableDirection: Flickable.HorizontalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-
-            QQC2.ScrollBar.horizontal: PlasmaComponents.ScrollBar {}
-
-            WheelHandler {
-                acceptedDevices: PointerDevice.Mouse
-                onWheel: event => {
-                    const dx = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
-                    graphFlick.contentX = Math.max(0, Math.min(graphFlick.contentWidth - graphFlick.width,
-                                                               graphFlick.contentX - dx))
+                visible: root.stats !== null
+                spacing: Kirigami.Units.largeSpacing
+                KirigamiComponents.Avatar {
+                    source: root.stats ? root.stats.avatarUrl : ""
+                    implicitWidth: Kirigami.Units.gridUnit * 2.2
+                    implicitHeight: Kirigami.Units.gridUnit * 2.2
                 }
-            }
-
-            function scrollToEnd() { contentX = Math.max(0, contentWidth - width) }
-            onContentWidthChanged: Qt.callLater(scrollToEnd)
-            Component.onCompleted: Qt.callLater(scrollToEnd)
-
-            Canvas {
-                id: graph
-                height: 7 * cell + 6 * gap + 2 * cell
-                width: Math.max(graphFlick.width, weeks.length * (cell + gap) - gap)
-
-                readonly property int weekStart: Plasmoid.configuration.weekStart
-                property var allWeeks: root.stats ? root.stats.contributionsCollection.contributionCalendar.weeks : []
-
-                property var weeks: {
-                    const cols = []
-                    let cur = null
-                    for (const w of allWeeks) {
-                        for (const day of w.contributionDays) {
-                            const p = day.date.split("-")
-                            const wd = new Date(+p[0], +p[1] - 1, +p[2]).getDay()   // 0 = Sunday
-                            const row = (wd - weekStart + 7) % 7
-                            if (cur === null || row === 0) {
-                                cur = [null, null, null, null, null, null, null]
-                                cols.push(cur)
-                            }
-                            cur[row] = day
-                        }
+                ColumnLayout {
+                    spacing: 0
+                    Kirigami.Heading {
+                        level: 3
+                        text: root.stats ? (root.stats.name || root.stats.login) : ""
+                        color: root.textCol
                     }
-                    return cols
+                    PlasmaComponents.Label {
+                        text: root.stats ? "@" + root.stats.login : ""
+                        opacity: 0.5
+                        color: root.textCol
+                    }
                 }
-
-                readonly property real cell: 12
-                readonly property real gap: 2
-                readonly property real radius: 3
-                readonly property real x0: Math.max(0, width - (weeks.length * (cell + gap) - gap))
-
-                property int hoverWeek: -1
-                property int hoverDay: -1
-                readonly property var hoverData: (hoverWeek >= 0 && hoverDay >= 0) ? weeks[hoverWeek][hoverDay] : null
-                readonly property string hoverText: {
-                    if (!hoverData) return ""
-                        const p = hoverData.date.split("-")
-                        const dt = new Date(+p[0], +p[1] - 1, +p[2])
-                        return Qt.formatDate(dt, "ddd, d MMM yyyy") + " — "
-                        + i18np("%1 contribution", "%1 contributions", hoverData.contributionCount)
+                Item { Layout.fillWidth: true }
+                PlasmaComponents.ToolButton {
+                    id: toolButton
+                    icon.name: "view-refresh"
+                    icon.color: root.iconCol
+                    enabled: !root.loading
+                    onClicked: root.refresh()
+                    PlasmaComponents.ToolTip { text: i18n("Refresh") }
                 }
+            }
 
-                onWeeksChanged: requestPaint()
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-                onHoverDataChanged: requestPaint()
-                onAvailableChanged: if (available) requestPaint()
-                onVisibleChanged: if (visible) requestPaint()
-                onCellChanged: requestPaint()
-                Kirigami.Theme.colorSet: Kirigami.Theme.View
-                Kirigami.Theme.inherit: false
+            // Horizontal separator
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                visible: root.stats !== null && (statRows.count > 0 || Plasmoid.configuration.showGraph)
+                color: "#cccccc"
+                opacity: 0.1
+            }
 
-                onPaint: {
-                    const ctx = getContext("2d")
-                    ctx.reset()
-                    if (!weeks || weeks.length === 0) return
-                        let max = 1
-                        for (const col of weeks) for (const d of col) if (d) max = Math.max(max, d.contributionCount)
-                            const hl = Kirigami.Theme.highlightColor
-                            const tc = Kirigami.Theme.textColor
-                            const empty = Qt.rgba(tc.r, tc.g, tc.b, 0.1)
-                            for (let i = 0; i < weeks.length; i++) {
-                                for (let j = 0; j < 7; j++) {
-                                    const d = weeks[i][j]
-                                    if (!d) continue
-                                        const c = d.contributionCount
-                                        ctx.fillStyle = c === 0 ? empty
-                                        : Qt.rgba(hl.r, hl.g, hl.b, 0.25 + 0.75 * Math.min(1, c / max))
-                                        ctx.beginPath()
-                                        ctx.roundedRect(x0 + i * (cell + gap), j * (cell + gap), cell, cell, radius, radius)
-                                        ctx.fill()
+            // Detailed stats
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.stats !== null && statRows.count > 0
+                spacing: Kirigami.Units.largeSpacing
+                Repeater {
+                    id: statRows
+                    model: {
+                        if (!root.stats) return []
+                            const c = root.stats.contributionsCollection
+                            const defs = {
+                                commits: { icon: "vcs-commit", label: i18n("Commits (this year)"), value: c.totalCommitContributions },
+                                repos: { icon: "folder", label: i18n("Repositories"), value: root.stats.repositories.totalCount },
+                                prs: { icon: "vcs-merge", label: i18n("Pull Requests"), value: c.totalPullRequestContributions },
+                                issues: { icon: "tools-report-bug", label: i18n("Issues"), value: c.totalIssueContributions },
+                                reviews: { icon: "view-preview", label: i18n("Reviews"), value: c.totalPullRequestReviewContributions }
+                            }
+                            const out = []
+                            const seen = {}
+                            const rowsCfg = Plasmoid.configuration.rows || "commits:1,repos:1,prs:1,issues:1,reviews:1"
+                            for (const part of rowsCfg.split(",")) {
+                                const [id, on] = part.split(":")
+                                if (defs[id] && !seen[id]) {
+                                    seen[id] = true
+                                    if (on !== "0") out.push(defs[id])
                                 }
                             }
-                            if (hoverData) {
-                                ctx.strokeStyle = Qt.rgba(tc.r, tc.g, tc.b, 0.9)
-                                ctx.lineWidth = 1
-                                ctx.beginPath()
-                                ctx.roundedRect(x0 + hoverWeek * (cell + gap) + 0.5, hoverDay * (cell + gap) + 0.5,
-                                                cell - 1, cell - 1, radius, radius)
-                                ctx.stroke()
-                            }
-                }
-
-                MouseArea {
-                    id: hoverArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    acceptedButtons: Qt.NoButton
-
-                    function update() {
-                        const step = graph.cell + graph.gap
-                        if (!containsMouse) { graph.hoverWeek = -1; graph.hoverDay = -1; return }
-                        const fx = mouseX - graph.x0
-                        const i = Math.floor(fx / step)
-                        const j = Math.floor(mouseY / step)
-                        const inCell = fx >= 0 && (fx - i * step) <= graph.cell && (mouseY - j * step) <= graph.cell
-                        if (inCell && i >= 0 && i < graph.weeks.length && j >= 0 && j < 7 && graph.weeks[i][j]) {
-                            graph.hoverWeek = i
-                            graph.hoverDay = j
-                        } else {
-                            graph.hoverWeek = -1
-                            graph.hoverDay = -1
+                            for (const id in defs) if (!seen[id]) out.push(defs[id])
+                                return out
+                    }
+                    delegate: RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.largeSpacing
+                        Kirigami.Icon {
+                            source: modelData.icon
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                            color: root.iconCol
+                        }
+                        PlasmaComponents.Label {
+                            text: modelData.label
+                            Layout.fillWidth: true
+                            color: root.textCol
+                        }
+                        PlasmaComponents.Label {
+                            text: modelData.value
+                            font.bold: true
+                            color: root.textCol
                         }
                     }
-                    onPositionChanged: update()
-                    onContainsMouseChanged: update()
+                }
+            }
 
-                    PlasmaComponents.ToolTip {
-                        visible: hoverArea.containsMouse && graph.hoverData !== null
-                        text: graph.hoverText
-                        x: hoverArea.mouseX + Kirigami.Units.smallSpacing
-                        y: hoverArea.mouseY - height - Kirigami.Units.smallSpacing
+            // Horizontal separator
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                visible: root.stats !== null && statRows.count > 0 && Plasmoid.configuration.showGraph
+                color: "#cccccc"
+                opacity: 0.1
+            }
+
+            // Graph's header
+            RowLayout {
+                Layout.fillWidth: true
+                visible: root.stats !== null && Plasmoid.configuration.showGraph
+                spacing: Kirigami.Units.largeSpacing
+
+                Kirigami.Icon {
+                    source: "view-calendar"
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                    color: root.iconCol
+                }
+                Kirigami.Heading {
+                    level: 5
+                    text: i18n("Contributions")
+                    Layout.fillWidth: true
+                    color: root.textCol
+                }
+            }
+
+            // Github contributions graph (within a year)
+            Flickable {
+                id: graphFlick
+                Layout.fillWidth: true
+                Layout.preferredHeight: graph.height + Kirigami.Units.largeSpacing
+                Layout.topMargin: -Kirigami.Units.smallSpacing
+                visible: root.stats !== null && Plasmoid.configuration.showGraph
+                contentWidth: graph.width
+                contentHeight: graph.height
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+
+                QQC2.ScrollBar.horizontal: PlasmaComponents.ScrollBar {}
+
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse
+                    onWheel: event => {
+                        const dx = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
+                        graphFlick.contentX = Math.max(0, Math.min(graphFlick.contentWidth - graphFlick.width,
+                                                                graphFlick.contentX - dx))
+                    }
+                }
+
+                function scrollToEnd() { contentX = Math.max(0, contentWidth - width) }
+                onContentWidthChanged: Qt.callLater(scrollToEnd)
+                Component.onCompleted: Qt.callLater(scrollToEnd)
+
+                Canvas {
+                    id: graph
+                    height: 7 * cell + 6 * gap + 2 * cell
+                    width: Math.max(graphFlick.width, weeks.length * (cell + gap) - gap)
+
+                    readonly property int weekStart: Plasmoid.configuration.weekStart
+                    property var allWeeks: root.stats ? root.stats.contributionsCollection.contributionCalendar.weeks : []
+
+                    property var weeks: {
+                        const cols = []
+                        let cur = null
+                        for (const w of allWeeks) {
+                            for (const day of w.contributionDays) {
+                                const p = day.date.split("-")
+                                const wd = new Date(+p[0], +p[1] - 1, +p[2]).getDay()
+                                const row = (wd - weekStart + 7) % 7
+                                if (cur === null || row === 0) {
+                                    cur = [null, null, null, null, null, null, null]
+                                    cols.push(cur)
+                                }
+                                cur[row] = day
+                            }
+                        }
+                        return cols
+                    }
+
+                    readonly property real cell: 12
+                    readonly property real gap: 2
+                    readonly property real radius: 3
+                    readonly property real x0: Math.max(0, width - (weeks.length * (cell + gap) - gap))
+
+                    property int hoverWeek: -1
+                    property int hoverDay: -1
+                    readonly property var hoverData: (hoverWeek >= 0 && hoverDay >= 0) ? weeks[hoverWeek][hoverDay] : null
+                    readonly property string hoverText: {
+                        if (!hoverData) return ""
+                            const p = hoverData.date.split("-")
+                            const dt = new Date(+p[0], +p[1] - 1, +p[2])
+                            return Qt.formatDate(dt, "ddd, d MMM yyyy") + " — "
+                            + i18np("%1 contribution", "%1 contributions", hoverData.contributionCount)
+                    }
+
+                    onWeeksChanged: requestPaint()
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+                    onHoverDataChanged: requestPaint()
+                    onAvailableChanged: if (available) requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    onCellChanged: requestPaint()
+                    Kirigami.Theme.colorSet: Kirigami.Theme.View
+                    Kirigami.Theme.inherit: false
+                    property color watchActive: root.graphActiveCol
+                    property color watchEmpty: root.graphEmptyCol
+                    onWatchActiveChanged: requestPaint()
+                    onWatchEmptyChanged: requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        if (!weeks || weeks.length === 0) return
+                            let max = 1
+                            for (const col of weeks) for (const d of col) if (d) max = Math.max(max, d.contributionCount)
+                                const hl = root.graphActiveCol
+                                const tc = Kirigami.Theme.textColor
+                                const empty = root.graphEmptyCol
+                                for (let i = 0; i < weeks.length; i++) {
+                                    for (let j = 0; j < 7; j++) {
+                                        const d = weeks[i][j]
+                                        if (!d) continue
+                                            const c = d.contributionCount
+                                            ctx.fillStyle = c === 0 ? empty
+                                            : Qt.rgba(hl.r, hl.g, hl.b, 0.25 + 0.75 * Math.min(1, c / max))
+                                            ctx.beginPath()
+                                            ctx.roundedRect(x0 + i * (cell + gap), j * (cell + gap), cell, cell, radius, radius)
+                                            ctx.fill()
+                                    }
+                                }
+                                if (hoverData) {
+                                    ctx.strokeStyle = Qt.rgba(tc.r, tc.g, tc.b, 0.9)
+                                    ctx.lineWidth = 1
+                                    ctx.beginPath()
+                                    ctx.roundedRect(x0 + hoverWeek * (cell + gap) + 0.5, hoverDay * (cell + gap) + 0.5,
+                                                    cell - 1, cell - 1, radius, radius)
+                                    ctx.stroke()
+                                }
+                    }
+
+                    MouseArea {
+                        id: hoverArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.NoButton
+
+                        function update() {
+                            const step = graph.cell + graph.gap
+                            if (!containsMouse) { graph.hoverWeek = -1; graph.hoverDay = -1; return }
+                            const fx = mouseX - graph.x0
+                            const i = Math.floor(fx / step)
+                            const j = Math.floor(mouseY / step)
+                            const inCell = fx >= 0 && (fx - i * step) <= graph.cell && (mouseY - j * step) <= graph.cell
+                            if (inCell && i >= 0 && i < graph.weeks.length && j >= 0 && j < 7 && graph.weeks[i][j]) {
+                                graph.hoverWeek = i
+                                graph.hoverDay = j
+                            } else {
+                                graph.hoverWeek = -1
+                                graph.hoverDay = -1
+                            }
+                        }
+                        onPositionChanged: update()
+                        onContainsMouseChanged: update()
+
+                        PlasmaComponents.ToolTip {
+                            visible: hoverArea.containsMouse && graph.hoverData !== null
+                            text: graph.hoverText
+                            x: hoverArea.mouseX + Kirigami.Units.smallSpacing
+                            y: hoverArea.mouseY - height - Kirigami.Units.smallSpacing
+                        }
                     }
                 }
             }
-        }
 
-        // Information & Error states
-        PlasmaComponents.BusyIndicator {
-            visible: root.loading && root.stats === null
-            running: visible
-            Layout.alignment: Qt.AlignHCenter
-        }
-        Kirigami.PlaceholderMessage {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: root.errorText !== ""
-            icon.name: "dialog-error"
-            text: root.errorText
-            helpfulAction: Kirigami.Action {
-                text: i18n("Configure…")
-                icon.name: "configure"
-                onTriggered: Plasmoid.internalAction("configure").trigger()
+            // Information & Error states
+            PlasmaComponents.BusyIndicator {
+                visible: root.loading && root.stats === null
+                running: visible
+                Layout.alignment: Qt.AlignHCenter
+            }
+            Kirigami.PlaceholderMessage {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(implicitHeight, Kirigami.Units.gridUnit * 10)
+                Layout.minimumHeight: implicitHeight
+                visible: root.errorText !== ""
+                icon.name: "dialog-error"
+                text: root.errorText
+                helpfulAction: Kirigami.Action {
+                    text: i18n("Configure…")
+                    icon.name: "configure"
+                    onTriggered: Plasmoid.internalAction("configure").trigger()
+                }
             }
         }
-        Item { Layout.fillHeight: true; visible: root.stats !== null }
     }
 }

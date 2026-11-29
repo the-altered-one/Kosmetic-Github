@@ -6,7 +6,14 @@
   <group name="General">
     <entry name="token" type="String"><default></default></entry>
     <entry name="refreshMinutes" type="Int"><default>60</default></entry>
+    <entry name="panelIconStyle" type="Int"><default>0</default></entry>
     <entry name="showGraph" type="Bool"><default>true</default></entry>
     <entry name="weekStart" type="Int"><default>1</default></entry>
+    <entry name="rows" type="String"><default>commits:1,repos:1,prs:1,issues:1,reviews:1</default></entry>
+    <entry name="colorText" type="String"><default></default></entry>
+    <entry name="colorIcons" type="String"><default></default></entry>
+    <entry name="colorQuote" type="String"><default></default></entry>
+    <entry name="colorGraphActive" type="String"><default></default></entry>
+    <entry name="colorGraphEmpty" type="String"><default></default></entry>
   </group>
 </kcfg>
