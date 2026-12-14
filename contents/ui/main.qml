@@ -13,6 +13,9 @@ PlasmoidItem {
     property bool loading: false
     property string errorText: ""
     property var stats: null
+    property string quoteText: ""
+    property string quoteAuthor: ""
+    property var quoteCache: []
 
     readonly property string token: Plasmoid.configuration.token || ""
     readonly property color textCol: (Plasmoid.configuration.colorText || "") !== ""
@@ -24,6 +27,7 @@ PlasmoidItem {
     readonly property color graphEmptyCol: (Plasmoid.configuration.colorGraphEmpty || "") !== ""
         ? Plasmoid.configuration.colorGraphEmpty
         : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
+    readonly property bool quoteEnabled: Plasmoid.configuration.showQuote !== false
 
     Plasmoid.icon: "applications-development-web"
     toolTipMainText: stats ? (stats.name || stats.login) : i18n("Kosmetic Github")
@@ -77,6 +81,7 @@ PlasmoidItem {
             stats = null
             return
         }
+        fetchQuote()
         loading = true
         errorText = ""
         const xhr = new XMLHttpRequest()
@@ -106,6 +111,56 @@ PlasmoidItem {
         xhr.send(JSON.stringify({ query: viewerQuery }))
     }
 
+    function showDailyQuote() {
+        if (quoteCache.length === 0) return
+        const offset = new Date().getTimezoneOffset() * 60000
+        const slot = Math.floor((Date.now() - offset) / quotePeriodMs)
+        const key = String(slot)
+        let h = 7
+        for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 4294967296
+        const pick = quoteCache[h % quoteCache.length]
+        quoteText = pick.text || ""
+        quoteAuthor = (pick.author && pick.author.name) ? pick.author.name : ""
+    }
+
+    function fetchQuote() {
+        if (!quoteEnabled) return
+        console.log("[githubstats] fetchQuote called, cache size:", quoteCache.length)
+        if (quoteCache.length > 0) { showDailyQuote(); return }
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            console.log("[githubstats] quote status:", xhr.status, "length:", xhr.responseText.length)
+            console.log("[githubstats] quote head:", xhr.responseText.substring(0, 200))
+            if (xhr.status !== 200) return
+            try {
+                const res = JSON.parse(xhr.responseText)
+                console.log("[githubstats] keys:", Object.keys(res).join(","))
+                quoteCache = res.quotes || []
+                console.log("[githubstats] quotes loaded:", quoteCache.length)
+                showDailyQuote()
+                console.log("[githubstats] picked:", quoteText, "/", quoteAuthor)
+            } catch (e) {
+                console.log("[githubstats] quote parse error:", e)
+            }
+        }
+        xhr.open("GET", "https://fullstackbulletin.github.io/tech-quotes/quotes/all.json")
+        xhr.send()
+    }
+
+    readonly property real quotePeriodMs: {
+        const n = Math.max(1, Plasmoid.configuration.quoteEvery || 1)
+        const u = Plasmoid.configuration.quoteUnit === undefined ? 2 : Plasmoid.configuration.quoteUnit
+        return n * [60000, 3600000, 86400000][u]
+    }
+
+    Timer {
+        interval: 30000
+        running: root.quoteEnabled
+        repeat: true
+        onTriggered: root.fetchQuote()
+    }
+
     Timer {
         interval: Math.max(5, Plasmoid.configuration.refreshMinutes) * 60000
         running: true
@@ -116,6 +171,9 @@ PlasmoidItem {
     Connections {
         target: Plasmoid.configuration
         function onTokenChanged() { root.refresh() }
+        function onShowQuoteChanged() { root.fetchQuote() }
+        function onQuoteEveryChanged() { root.fetchQuote() }
+        function onQuoteUnitChanged() { root.fetchQuote() }
     }
 
     Plasmoid.contextualActions: [
@@ -503,6 +561,7 @@ PlasmoidItem {
                 running: visible
                 Layout.alignment: Qt.AlignHCenter
             }
+
             Kirigami.PlaceholderMessage {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(implicitHeight, Kirigami.Units.gridUnit * 10)
@@ -514,6 +573,30 @@ PlasmoidItem {
                     text: i18n("Configure…")
                     icon.name: "configure"
                     onTriggered: Plasmoid.internalAction("configure").trigger()
+                }
+            }
+
+            // Quote of the day
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.quoteEnabled && root.quoteText !== ""
+                spacing: 0
+
+                PlasmaComponents.Label {
+                    text: "“" + root.quoteText + "”"
+                    font.italic: true
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    color: root.textCol
+                    opacity: 0.85
+                }
+
+                PlasmaComponents.Label {
+                    text: "— " + root.quoteAuthor
+                    font: Kirigami.Theme.smallFont
+                    Layout.alignment: Qt.AlignRight
+                    color: root.textCol
+                    opacity: 0.6
                 }
             }
         }

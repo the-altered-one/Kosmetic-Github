@@ -15,5 +15,8 @@
     <entry name="colorQuote" type="String"><default></default></entry>
     <entry name="colorGraphActive" type="String"><default></default></entry>
     <entry name="colorGraphEmpty" type="String"><default></default></entry>
+    <entry name="showQuote" type="Bool"><default>true</default></entry>
+    <entry name="quoteEvery" type="Int"><default>1</default></entry>
+    <entry name="quoteUnit" type="Int"><default>2</default></entry>
   </group>
 </kcfg>

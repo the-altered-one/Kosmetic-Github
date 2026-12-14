@@ -15,6 +15,9 @@ KCM.SimpleKCM {
     property alias cfg_colorIcons: iconPicker.value
     property alias cfg_colorGraphActive: graphActivePicker.value
     property alias cfg_colorGraphEmpty: graphEmptyPicker.value
+    property alias cfg_showQuote: quoteCheck.checked
+    property alias cfg_quoteEvery: quoteEverySpin.value
+    property alias cfg_quoteUnit: quoteUnitBox.currentIndex
 
     readonly property var rowInfo: ({
         commits: { label: i18n("Total Commits"), icon: "vcs-commit" },
@@ -127,5 +130,32 @@ KCM.SimpleKCM {
         ColorPicker { id: iconPicker; Kirigami.FormData.label: i18n("Icons:") }
         ColorPicker { id: graphActivePicker; Kirigami.FormData.label: i18n("Graph (active):");  fallback: Kirigami.Theme.highlightColor; enabled: graphCheck.checked }
         ColorPicker { id: graphEmptyPicker; Kirigami.FormData.label: i18n("Graph (empty):");   fallback: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1); enabled: graphCheck.checked }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Quote")
+        }
+
+        QQC2.CheckBox {
+            id: quoteCheck
+            Kirigami.FormData.label: i18n("Quote:")
+            text: i18n("Show quote")
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Change every:")
+            enabled: quoteCheck.checked
+            
+            QQC2.SpinBox {
+                id: quoteEverySpin
+                from: 1
+                to: 999
+            }
+
+            QQC2.ComboBox {
+                id: quoteUnitBox
+                model: [i18n("minutes"), i18n("hours"), i18n("days")]
+            }
+        }
     }
 }
