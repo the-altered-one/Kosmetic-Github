@@ -487,6 +487,8 @@ PlasmoidItem {
                     Kirigami.Theme.inherit: false
                     property color watchActive: root.graphActiveCol
                     property color watchEmpty: root.graphEmptyCol
+                    property int watchMode: Plasmoid.configuration.graphIntensity || 0
+                    onWatchModeChanged: requestPaint()
                     onWatchActiveChanged: requestPaint()
                     onWatchEmptyChanged: requestPaint()
 
@@ -504,8 +506,15 @@ PlasmoidItem {
                                         const d = weeks[i][j]
                                         if (!d) continue
                                             const c = d.contributionCount
-                                            ctx.fillStyle = c === 0 ? empty
-                                            : Qt.rgba(hl.r, hl.g, hl.b, 0.25 + 0.75 * Math.min(1, c / max))
+                                            const stepAlpha = [0.2, 0.4, 0.6, 0.8, 1.0]
+                                            let alpha
+                                            if (watchMode === 1)
+                                                alpha = c === 0 ? 0 : stepAlpha[Math.min(c, 5) - 1]
+                                            
+                                            else
+                                                alpha = 0.25 + 0.75 * Math.min(1, c / max)
+                                            
+                                            ctx.fillStyle = c === 0 ? empty : Qt.rgba(hl.r, hl.g, hl.b, alpha)
                                             ctx.beginPath()
                                             ctx.roundedRect(x0 + i * (cell + gap), j * (cell + gap), cell, cell, radius, radius)
                                             ctx.fill()

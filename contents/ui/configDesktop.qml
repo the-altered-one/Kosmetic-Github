@@ -18,6 +18,7 @@ KCM.SimpleKCM {
     property alias cfg_showQuote: quoteCheck.checked
     property alias cfg_quoteEvery: quoteEverySpin.value
     property alias cfg_quoteUnit: quoteUnitBox.currentIndex
+    property alias cfg_graphIntensity: intensityBox.currentIndex
 
     readonly property var rowInfo: ({
         commits: { label: i18n("Total Commits"), icon: "vcs-commit" },
@@ -130,6 +131,13 @@ KCM.SimpleKCM {
         ColorPicker { id: iconPicker; Kirigami.FormData.label: i18n("Icons:") }
         ColorPicker { id: graphActivePicker; Kirigami.FormData.label: i18n("Graph (active):");  fallback: Kirigami.Theme.highlightColor; enabled: graphCheck.checked }
         ColorPicker { id: graphEmptyPicker; Kirigami.FormData.label: i18n("Graph (empty):");   fallback: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1); enabled: graphCheck.checked }
+
+        QQC2.ComboBox {
+            id: intensityBox
+            Kirigami.FormData.label: i18n("Graph intensity:")
+            enabled: graphCheck.checked
+            model: [i18n("Percentage-based"), i18n("Static (Github default)")]
+        }
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true

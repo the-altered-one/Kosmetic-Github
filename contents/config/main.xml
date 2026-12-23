@@ -18,5 +18,6 @@
     <entry name="showQuote" type="Bool"><default>true</default></entry>
     <entry name="quoteEvery" type="Int"><default>1</default></entry>
     <entry name="quoteUnit" type="Int"><default>2</default></entry>
+    <entry name="graphIntensity" type="Int"><default>1</default></entry>
   </group>
 </kcfg>
